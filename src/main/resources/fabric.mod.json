@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "ultravisuals",
+  "version": "${version}",
+  "name": "UltraVisuals",
+  "description": "Лёгкий PvP визуальный мод с кнопкой слабой графики",
+  "authors": ["Custom"],
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "com.ultravisuals.UltraVisualsClient"
+    ]
+  },
+  "mixins": [
+    "ultravisuals.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.19.5",
+    "minecraft": "1.21.4",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}
