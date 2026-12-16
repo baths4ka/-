@@ -1,21 +1,15 @@
 {
   "schemaVersion": 1,
-  "id": "ultravisuals",
-  "version": "${version}",
-  "name": "UltraVisuals",
-  "description": "Лёгкий PvP визуальный мод с кнопкой слабой графики",
-  "authors": ["Custom"],
+  "id": "pulsemobile",
+  "version": "1.0.0",
+  "name": "Pulse Visuals Mobile",
+  "description": "Pulse Visuals + 1-Click Potato FPS для Zalith Launcher (1.21.4)",
   "environment": "client",
   "entrypoints": {
-    "client": [
-      "com.ultravisuals.UltraVisualsClient"
-    ]
+    "client": ["ru.pulsemobile.PulseClient"]
   },
-  "mixins": [
-    "ultravisuals.mixins.json"
-  ],
   "depends": {
-    "fabricloader": ">=0.19.5",
+    "fabricloader": ">=0.16.0",
     "minecraft": "1.21.4",
     "java": ">=21",
     "fabric-api": "*"
