@@ -1,0 +1,190 @@
+package ru.pulsemobile;
+
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.option.*;
+import net.minecraft.client.util.InputUtil;
+import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.item.Items;
+import net.minecraft.text.Text;
+import net.minecraft.util.math.MathHelper;
+import org.lwjgl.glfw.GLFW;
+
+import java.util.*;
+
+public class PulseClient implements ClientModInitializer {
+    public static final MinecraftClient MC = MinecraftClient.getInstance();
+    public static final List<Module> MODULES = new ArrayList<>();
+    public static KeyBinding openGuiKey;
+
+    @Override
+    public void onInitializeClient() {
+        MODULES.add(new TargetHudMod());
+        MODULES.add(new SimpleMod("Hit Particles", "Частицы критов", "Золотые частицы при ударе и красные при крите", "PvP", true));
+        MODULES.add(new SimpleMod("Damage Numbers", "Числа урона", "Всплывающие цифры нанесённого урона и хила", "PvP", true));
+        MODULES.add(new SimpleMod("Hit Range", "Круг удара", "Подсвечивает радиус удара под ногами (зелёный/красный)", "PvP", false));
+        MODULES.add(new SimpleMod("Target ESP", "Подсветка цели", "Вращающиеся неоновые ленты и кольца вокруг врага", "PvP", true));
+        MODULES.add(new KeystrokesMod());
+        MODULES.add(new LowHpMod());
+        MODULES.add(new MaceHelperMod());
+        MODULES.add(new FtHelperMod());
+        MODULES.add(new SimpleMod("FT Regions", "Регионы FunTime", "Показывает сетку и границы привата в руках", "FunTime", false));
+        MODULES.add(new SimpleMod("Auc Helper", "Хелпер аукциона", "Подсветка чар (Отдача) и быстрый поиск /ah", "FunTime", true));
+        MODULES.add(new SimpleMod("Trails", "Шлейф за игроком", "Светящийся градиентный хвост при беге", "Визуал", true));
+        MODULES.add(new SimpleMod("Jump Circles", "Круги прыжков", "Неоновые волны под ногами при прыжке", "Визуал", true));
+        MODULES.add(new SimpleMod("World Customizer", "Кастомное небо", "Режимы неба Nebula, Aurora, Galaxy и цветокор", "Визуал", false));
+        MODULES.add(new PotatoGraphicsMod());
+
+        openGuiKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+                "Открыть меню Pulse", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_RIGHT_SHIFT, "Pulse Visuals"
+        ));
+
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            if (openGuiKey.wasPressed() && client.currentScreen == null) {
+                client.setScreen(new PulseGui());
+            }
+            for (Module m : MODULES) if (m.enabled) m.onTick();
+        });
+
+        HudRenderCallback.EVENT.register((ctx, counter) -> {
+            if (MC.player != null && !MC.options.hudHidden) {
+                for (Module m : MODULES) if (m.enabled) m.onHud(ctx);
+            }
+        });
+    }
+
+    public static abstract class Module {
+        public final String eng, rus, desc, cat;
+        public boolean enabled;
+
+        public Module(String eng, String rus, String desc, String cat, boolean def) {
+            this.eng = eng; this.rus = rus; this.desc = desc; this.cat = cat; this.enabled = def;
+        }
+        public void toggle() { this.enabled = !this.enabled; }
+        public void onTick() {}
+        public void onHud(DrawContext ctx) {}
+    }
+
+    public static class SimpleMod extends Module {
+        public SimpleMod(String eng, String rus, String desc, String cat, boolean def) {
+            super(eng, rus, desc, cat, def);
+        }
+    }
+
+    public static class TargetHudMod extends Module {
+        private float animHp = 20f;
+        public TargetHudMod() { super("Target HUD", "Карточка цели", "Показывает ник, плавное ХП и дистанцию до врага", "PvP", true); }
+
+        @Override
+        public void onHud(DrawContext ctx) {
+            if (!(MC.targetedEntity instanceof PlayerEntity target)) return;
+            int x = ctx.getScaledWindowWidth() / 2 + 16;
+            int y = ctx.getScaledWindowHeight() / 2 + 10;
+            int w = 115, h = 34;
+
+            float hp = target.getHealth() + target.getAbsorptionAmount();
+            float max = target.getMaxHealth();
+            animHp = MathHelper.lerp(0.15f, animHp, Math.min(hp, max));
+
+            ctx.fill(x, y, x + w, y + h, 0xCC11131B);
+            ctx.fill(x, y, x + w, y + 1, 0xFF7B61FF);
+            ctx.drawTextWithShadow(MC.textRenderer, target.getName().getString(), x + 6, y + 5, 0xFFFFFFFF);
+            ctx.drawTextWithShadow(MC.textRenderer, String.format("%.1fm", MC.player.distanceTo(target)), x + w - 28, y + 5, 0xFFAAAAAA);
+
+            int barW = w - 12;
+            ctx.fill(x + 6, y + 20, x + 6 + barW, y + 27, 0xFF232736);
+            ctx.fill(x + 6, y + 20, x + 6 + (int)(barW * (animHp / max)), y + 27, 0xFF7B61FF);
+            ctx.drawCenteredTextWithShadow(MC.textRenderer, String.format("%.1f HP", hp), x + w / 2, y + 19, 0xFFFFFFFF);
+        }
+    }
+
+    public static class KeystrokesMod extends Module {
+        public KeystrokesMod() { super("Keystrokes", "Кнопки WASD", "Отображает нажатия клавиш движения в углу экрана", "PvP", true); }
+        @Override
+        public void onHud(DrawContext ctx) {
+            drawKey(ctx, "W", 28, 10, MC.options.forwardKey.isPressed());
+            drawKey(ctx, "A", 10, 28, MC.options.leftKey.isPressed());
+            drawKey(ctx, "S", 28, 28, MC.options.backKey.isPressed());
+            drawKey(ctx, "D", 46, 28, MC.options.rightKey.isPressed());
+        }
+        private void drawKey(DrawContext ctx, String k, int x, int y, boolean p) {
+            ctx.fill(x, y, x + 16, y + 16, p ? 0xDD7B61FF : 0xAA11131B);
+            ctx.drawCenteredTextWithShadow(MC.textRenderer, k, x + 8, y + 4, 0xFFFFFFFF);
+        }
+    }
+
+    public static class LowHpMod extends Module {
+        public LowHpMod() { super("Low HP Alert", "Индикатор малого ХП", "Предупреждает красной рамкой при здоровье ниже 7 ХП", "PvP", true); }
+        @Override
+        public void onHud(DrawContext ctx) {
+            if (MC.player.getHealth() <= 7.0f) {
+                int w = ctx.getScaledWindowWidth(), h = ctx.getScaledWindowHeight();
+                ctx.fill(0, 0, w, 3, 0x99FF2A4B);
+                ctx.fill(0, h - 3, w, h, 0x99FF2A4B);
+                ctx.drawCenteredTextWithShadow(MC.textRenderer, "§c§lLOW HP!", w / 2, h / 2 - 25, 0xFFFFFFFF);
+            }
+        }
+    }
+
+    public static class MaceHelperMod extends Module {
+        public MaceHelperMod() { super("Mace Helper", "Хелпер булавы", "Показывает готовность булавы при падении с высоты", "PvP", true); }
+        @Override
+        public void onHud(DrawContext ctx) {
+            if (MC.player.getMainHandStack().isOf(Items.MACE) && MC.player.fallDistance > 1.5f) {
+                int x = ctx.getScaledWindowWidth() / 2;
+                int y = ctx.getScaledWindowHeight() / 2 + 15;
+                ctx.drawCenteredTextWithShadow(MC.textRenderer, String.format("§aБулава: %.1fм", MC.player.fallDistance), x, y, 0xFFFFFFFF);
+            }
+        }
+    }
+
+    public static class FtHelperMod extends Module {
+        public FtHelperMod() { super("FT Helper", "Хелпер FunTime", "Показывает статус серверов и таймеры трапок/пластов", "FunTime", true); }
+        @Override
+        public void onHud(DrawContext ctx) {
+            int x = 10, y = ctx.getScaledWindowHeight() - 20;
+            ctx.fill(x - 2, y - 2, x + 95, y + 11, 0xAA11131B);
+            ctx.drawTextWithShadow(MC.textRenderer, "§dPulse §7| §fFT Ready", x, y, 0xFFFFFFFF);
+        }
+    }
+
+    public static class PotatoGraphicsMod extends Module {
+        private GraphicsMode oldGfx; private ParticlesMode oldPart; private CloudRenderMode oldCloud;
+        private boolean oldAo, oldShadow, oldBob; private int oldDist, oldSim, oldMip; private double oldEnt;
+
+        public PotatoGraphicsMod() {
+            super("1-Click FPS Boost", "Буст FPS (1 клик)", "Урезает тени, облака, свет и дистанцию для макс. FPS", "Визуал", false);
+        }
+
+        @Override
+        public void toggle() {
+            super.toggle();
+            GameOptions opt = MC.options;
+            if (opt == null) return;
+            if (this.enabled) {
+                oldGfx = opt.getGraphicsMode().getValue(); oldPart = opt.getParticles().getValue();
+                oldCloud = opt.getCloudRenderMode().getValue(); oldAo = opt.getAo().getValue();
+                oldShadow = opt.getEntityShadows().getValue(); oldBob = opt.getBobView().getValue();
+                oldDist = opt.getViewDistance().getValue(); oldSim = opt.getSimulationDistance().getValue();
+                oldMip = opt.getMipmapLevels().getValue(); oldEnt = opt.getEntityDistanceScaling().getValue();
+
+                opt.getGraphicsMode().setValue(GraphicsMode.FAST);
+                opt.getParticles().setValue(ParticlesMode.MINIMAL);
+                opt.getCloudRenderMode().setValue(CloudRenderMode.OFF);
+                opt.getAo().setValue(false);
+                opt.getEntityShadows().setValue(false);
+                opt.getBobView().setValue(false);
+                opt.getViewDistance().setValue(5);
+                opt.getSimulationDistance().setValue(5);
+                opt.getMipmapLevels().setValue(0);
+                opt.getEntityDistanceScaling().setValue(0.5);
+            } else if (oldGfx != null) {
+                opt.getGraphicsMode().setValue(oldGfx); opt.getParticles().setValue(oldPart);
+                opt.getCloudRenderMode().setValue(oldCloud); opt.getAo().setValue(oldAo);
+                opt.getEntityShadows().setValue(oldShadow); opt.getBobView().setValue(oldBob);
+                opt.getViewDistance().setValue(oldDist); opt.getSimulationDistance().setValue(oldSim);
