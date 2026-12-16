@@ -188,3 +188,70 @@ public class PulseClient implements ClientModInitializer {
                 opt.getCloudRenderMode().setValue(oldCloud); opt.getAo().setValue(oldAo);
                 opt.getEntityShadows().setValue(oldShadow); opt.getBobView().setValue(oldBob);
                 opt.getViewDistance().setValue(oldDist); opt.getSimulationDistance().setValue(oldSim);
+                                opt.getMipmapLevels().setValue(oldMip); opt.getEntityDistanceScaling().setValue(oldEnt);
+            }
+            opt.write();
+            if (MC.worldRenderer != null) MC.worldRenderer.reload();
+        }
+    }
+
+    public static class PulseGui extends Screen {
+        private static final String[] CATS = {"PvP", "FunTime", "Визуал"};
+        public PulseGui() { super(Text.literal("Pulse GUI")); }
+
+        @Override
+        public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
+            ctx.fill(0, 0, this.width, this.height, 0x880B0D12);
+            Module hoveredMod = null;
+            int colW = (this.width - 48) / 3;
+
+            for (int c = 0; c < CATS.length; c++) {
+                int x = 16 + c * (colW + 8), y = 20;
+                ctx.fill(x, y, x + colW, y + 18, 0xEE161923);
+                ctx.fill(x, y + 17, x + colW, y + 18, 0xFF7B61FF);
+                ctx.drawCenteredTextWithShadow(this.textRenderer, CATS[c], x + colW / 2, y + 5, 0xFFFFFFFF);
+                y += 20;
+
+                for (Module m : MODULES) {
+                    if (!m.cat.equals(CATS[c])) continue;
+                    boolean hov = mouseX >= x && mouseX <= x + colW && mouseY >= y && mouseY <= y + 16;
+                    if (hov) hoveredMod = m;
+
+                    int bg = m.enabled ? (hov ? 0xFF735CFF : 0xDD5A45D6) : (hov ? 0xEE222636 : 0xCC12141C);
+                    ctx.fill(x, y, x + colW, y + 16, bg);
+                    ctx.drawTextWithShadow(this.textRenderer, hov ? m.rus : m.eng, x + 5, y + 4, 0xFFFFFFFF);
+                    y += 17;
+                }
+            }
+
+            if (hoveredMod != null) {
+                int barY = this.height - 28;
+                ctx.fill(16, barY, this.width - 16, this.height - 8, 0xEE141720);
+                ctx.fill(16, barY, 19, this.height - 8, 0xFF7B61FF);
+                ctx.drawTextWithShadow(this.textRenderer, "§b" + hoveredMod.rus + " §7— §f" + hoveredMod.desc, 25, barY + 6, 0xFFFFFFFF);
+            }
+            super.render(ctx, mouseX, mouseY, delta);
+        }
+
+        @Override
+        public boolean mouseClicked(double mouseX, double mouseY, int button) {
+            int colW = (this.width - 48) / 3;
+            for (int c = 0; c < CATS.length; c++) {
+                int x = 16 + c * (colW + 8), y = 40;
+                for (Module m : MODULES) {
+                    if (!m.cat.equals(CATS[c])) continue;
+                    if (mouseX >= x && mouseX <= x + colW && mouseY >= y && mouseY <= y + 16) {
+                        m.toggle();
+                        return true;
+                    }
+                    y += 17;
+                }
+            }
+            return super.mouseClicked(mouseX, mouseY, button);
+        }
+
+        @Override
+        public boolean shouldPause() { return false; }
+    }
+}
+
