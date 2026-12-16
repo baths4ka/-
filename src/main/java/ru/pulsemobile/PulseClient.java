@@ -8,10 +8,10 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.option.*;
-import net.minecraft.particle.ParticlesMode;
 import net.minecraft.client.util.InputUtil;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.Items;
+import net.minecraft.particle.ParticlesMode;
 import net.minecraft.text.Text;
 import net.minecraft.util.math.MathHelper;
 import org.lwjgl.glfw.GLFW;
@@ -21,7 +21,8 @@ import java.util.*;
 public class PulseClient implements ClientModInitializer {
     public static final MinecraftClient MC = MinecraftClient.getInstance();
     public static final List<Module> MODULES = new ArrayList<>();
-    public static KeyBinding openGuiKey;
+    public static KeyBinding openGuiKeyM;
+    public static KeyBinding openGuiKeyShift;
 
     @Override
     public void onInitializeClient() {
@@ -38,15 +39,18 @@ public class PulseClient implements ClientModInitializer {
         MODULES.add(new SimpleMod("Auc Helper", "Хелпер аукциона", "Подсветка чар (Отдача) и быстрый поиск /ah", "FunTime", true));
         MODULES.add(new SimpleMod("Trails", "Шлейф за игроком", "Светящийся градиентный хвост при беге", "Визуал", true));
         MODULES.add(new SimpleMod("Jump Circles", "Круги прыжков", "Неоновые волны под ногами при прыжке", "Визуал", true));
-        MODULES.add(new SimpleMod("World Customizer", "Кастомное небо", "Режимы неба Nebula, Aurora, Galaxy и цветокор", "Визуал", false));
+        MODULES.add(new StretchMod());
         MODULES.add(new PotatoGraphicsMod());
 
-        openGuiKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
-                "Открыть меню Pulse", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_RIGHT_SHIFT, "Pulse Visuals"
+        openGuiKeyM = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+                "Открыть Pulse (M)", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_M, "Pulse Visuals"
+        ));
+        openGuiKeyShift = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+                "Открыть Pulse (Shift)", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_RIGHT_SHIFT, "Pulse Visuals"
         ));
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
-            if (openGuiKey.wasPressed() && client.currentScreen == null) {
+            if ((openGuiKeyM.wasPressed() || openGuiKeyShift.wasPressed()) && client.currentScreen == null) {
                 client.setScreen(new PulseGui());
             }
             for (Module m : MODULES) if (m.enabled) m.onTick();
@@ -86,7 +90,7 @@ public class PulseClient implements ClientModInitializer {
             if (!(MC.targetedEntity instanceof PlayerEntity target)) return;
             int x = ctx.getScaledWindowWidth() / 2 + 16;
             int y = ctx.getScaledWindowHeight() / 2 + 10;
-            int w = 115, h = 34;
+            int w = 116, h = 34;
 
             float hp = target.getHealth() + target.getAbsorptionAmount();
             float max = target.getMaxHealth();
@@ -149,17 +153,46 @@ public class PulseClient implements ClientModInitializer {
         @Override
         public void onHud(DrawContext ctx) {
             int x = 10, y = ctx.getScaledWindowHeight() - 20;
-            ctx.fill(x - 2, y - 2, x + 95, y + 11, 0xAA11131B);
+            ctx.fill(x - 2, y - 2, x + 96, y + 11, 0xAA11131B);
             ctx.drawTextWithShadow(MC.textRenderer, "§dPulse §7| §fFT Ready", x, y, 0xFFFFFFFF);
         }
     }
 
+    // --- Растяг экрана 4:3 (PvP Stretch) ---
+    public static class StretchMod extends Module {
+        private int oldFov = 90;
+        private double oldFovEffect = 1.0;
+
+        public StretchMod() {
+            super("Stretch 4:3", "Растяг экрана 4:3", "Расширяет обзор и делает модельки врагов шире как в 4:3", "Визуал", false);
+        }
+
+        @Override
+        public void toggle() {
+            super.toggle();
+            GameOptions opt = MC.options;
+            if (opt == null) return;
+            if (this.enabled) {
+                oldFov = opt.getFov().getValue();
+                oldFovEffect = opt.getFovEffectScale().getValue();
+                opt.getFov().setValue(Math.min(110, oldFov + 15));
+                opt.getFovEffectScale().setValue(0.0); // Убирает дёрганье зума при беге/зельях
+            } else {
+                opt.getFov().setValue(oldFov);
+                opt.getFovEffectScale().setValue(oldFovEffect);
+            }
+            opt.write();
+        }
+    }
+
+    // --- Усиленный 1-Click FPS Boost ---
     public static class PotatoGraphicsMod extends Module {
         private GraphicsMode oldGfx; private ParticlesMode oldPart; private CloudRenderMode oldCloud;
-        private boolean oldAo, oldShadow, oldBob; private int oldDist, oldSim, oldMip; private double oldEnt;
+        private boolean oldAo, oldShadow, oldBob, oldAttackInd;
+        private int oldDist, oldSim, oldBiome; private double oldEnt, oldGlint;
 
         public PotatoGraphicsMod() {
-            super("1-Click FPS Boost", "Буст FPS (1 клик)", "Урезает тени, облака, свет и дистанцию для макс. FPS", "Визуал", false);
+            super("Ultra FPS Boost", "Ультра буст FPS", "Максимально урезает графику, тени, переливы и туман", "Визуал", false);
         }
 
         @Override
@@ -170,89 +203,3 @@ public class PulseClient implements ClientModInitializer {
             if (this.enabled) {
                 oldGfx = opt.getGraphicsMode().getValue(); oldPart = opt.getParticles().getValue();
                 oldCloud = opt.getCloudRenderMode().getValue(); oldAo = opt.getAo().getValue();
-                oldShadow = opt.getEntityShadows().getValue(); oldBob = opt.getBobView().getValue();
-                oldDist = opt.getViewDistance().getValue(); oldSim = opt.getSimulationDistance().getValue();
-                oldMip = opt.getMipmapLevels().getValue(); oldEnt = opt.getEntityDistanceScaling().getValue();
-
-                opt.getGraphicsMode().setValue(GraphicsMode.FAST);
-                opt.getParticles().setValue(ParticlesMode.MINIMAL);
-                opt.getCloudRenderMode().setValue(CloudRenderMode.OFF);
-                opt.getAo().setValue(false);
-                opt.getEntityShadows().setValue(false);
-                opt.getBobView().setValue(false);
-                opt.getViewDistance().setValue(5);
-                opt.getSimulationDistance().setValue(5);
-                opt.getMipmapLevels().setValue(0);
-                opt.getEntityDistanceScaling().setValue(0.5);
-            } else if (oldGfx != null) {
-                opt.getGraphicsMode().setValue(oldGfx); opt.getParticles().setValue(oldPart);
-                opt.getCloudRenderMode().setValue(oldCloud); opt.getAo().setValue(oldAo);
-                opt.getEntityShadows().setValue(oldShadow); opt.getBobView().setValue(oldBob);
-                opt.getViewDistance().setValue(oldDist); opt.getSimulationDistance().setValue(oldSim);
-                                opt.getMipmapLevels().setValue(oldMip); opt.getEntityDistanceScaling().setValue(oldEnt);
-            }
-            opt.write();
-            if (MC.worldRenderer != null) MC.worldRenderer.reload();
-        }
-    }
-
-    public static class PulseGui extends Screen {
-        private static final String[] CATS = {"PvP", "FunTime", "Визуал"};
-        public PulseGui() { super(Text.literal("Pulse GUI")); }
-
-        @Override
-        public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
-            ctx.fill(0, 0, this.width, this.height, 0x880B0D12);
-            Module hoveredMod = null;
-            int colW = (this.width - 48) / 3;
-
-            for (int c = 0; c < CATS.length; c++) {
-                int x = 16 + c * (colW + 8), y = 20;
-                ctx.fill(x, y, x + colW, y + 18, 0xEE161923);
-                ctx.fill(x, y + 17, x + colW, y + 18, 0xFF7B61FF);
-                ctx.drawCenteredTextWithShadow(this.textRenderer, CATS[c], x + colW / 2, y + 5, 0xFFFFFFFF);
-                y += 20;
-
-                for (Module m : MODULES) {
-                    if (!m.cat.equals(CATS[c])) continue;
-                    boolean hov = mouseX >= x && mouseX <= x + colW && mouseY >= y && mouseY <= y + 16;
-                    if (hov) hoveredMod = m;
-
-                    int bg = m.enabled ? (hov ? 0xFF735CFF : 0xDD5A45D6) : (hov ? 0xEE222636 : 0xCC12141C);
-                    ctx.fill(x, y, x + colW, y + 16, bg);
-                    ctx.drawTextWithShadow(this.textRenderer, hov ? m.rus : m.eng, x + 5, y + 4, 0xFFFFFFFF);
-                    y += 17;
-                }
-            }
-
-            if (hoveredMod != null) {
-                int barY = this.height - 28;
-                ctx.fill(16, barY, this.width - 16, this.height - 8, 0xEE141720);
-                ctx.fill(16, barY, 19, this.height - 8, 0xFF7B61FF);
-                ctx.drawTextWithShadow(this.textRenderer, "§b" + hoveredMod.rus + " §7— §f" + hoveredMod.desc, 25, barY + 6, 0xFFFFFFFF);
-            }
-            super.render(ctx, mouseX, mouseY, delta);
-        }
-
-        @Override
-        public boolean mouseClicked(double mouseX, double mouseY, int button) {
-            int colW = (this.width - 48) / 3;
-            for (int c = 0; c < CATS.length; c++) {
-                int x = 16 + c * (colW + 8), y = 40;
-                for (Module m : MODULES) {
-                    if (!m.cat.equals(CATS[c])) continue;
-                    if (mouseX >= x && mouseX <= x + colW && mouseY >= y && mouseY <= y + 16) {
-                        m.toggle();
-                        return true;
-                    }
-                    y += 17;
-                }
-            }
-            return super.mouseClicked(mouseX, mouseY, button);
-        }
-
-        @Override
-        public boolean shouldPause() { return false; }
-    }
-}
-
